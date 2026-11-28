@@ -6,6 +6,16 @@
       "type": "promptString",
       "description": "Type KILL to terminate all Vibe sessions in the container",
       "default": ""
+    },
+    {
+      "id": "claudeModel",
+      "type": "pickString",
+      "description": "Choose the Mistral-hosted model for this Claude session",
+      "options": [
+        "mistral-large-latest",
+        "GLM 5.3 Flash (Mistral Hosted)"
+      ],
+      "default": "mistral-large-latest"
     }
   ],
   "tasks": [
@@ -86,6 +96,63 @@
       "args": ["compose", "exec", "ai", "vibe"],
       "options": {
         "cwd": "${workspaceFolder}"
+      },
+      "runOptions": {
+        "instanceLimit": 10
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "new",
+        "focus": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "LiteLLM: Start server",
+      "type": "shell",
+      "command": "docker",
+      "args": [
+        "compose",
+        "exec",
+        "ai",
+        "bash",
+        "/workspace/.devcontainer/run-ai-cli.sh",
+        "litellm"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "MSYS_NO_PATHCONV": "1"
+        }
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "focus": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Claude CLI: Start assistant",
+      "type": "shell",
+      "command": "docker",
+      "args": [
+        "compose",
+        "exec",
+        "ai",
+        "bash",
+        "/workspace/.devcontainer/run-ai-cli.sh",
+        "claude",
+        "${input:claudeModel}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "MSYS_NO_PATHCONV": "1"
+        }
       },
       "runOptions": {
         "instanceLimit": 10

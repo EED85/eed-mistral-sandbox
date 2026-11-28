@@ -49,18 +49,9 @@ The Dev Container and Docker Compose use the same image, built from
 [`.devcontainer/Dockerfile`](.devcontainer/Dockerfile).
 
 Run these commands in PowerShell from the repository root (the folder
-containing `docker-compose.yml`). Compose reads `MISTRAL_API_KEY` from the
-root-level `.env` file; it is not configured in the Dockerfile. Create the
-ignored local file and add your key:
-
-```sh
-Copy-Item .env.example .env
-notepad .env
-```
-
-Compose automatically loads `.env` from the project directory. To specify it
-explicitly, add `--env-file .env` after `docker compose` to any command below.
-The file is git-ignored; do not put the key in the Dockerfile or commit `.env`.
+containing `docker-compose.yml`). The Mistral API key is stored in the
+encrypted, git-ignored `credentials.duckdb` vault; it is not passed via Compose
+or baked into the Docker image.
 
 Build and start the service in the background:
 
@@ -94,12 +85,9 @@ to delete that volume and Vibe's saved local state.
 
 In VS Code, choose **Reopen in Container** to use the same Compose service. The
 project files are mounted at `/workspace`; Vibe's `~/.vibe` data is stored in
-a named Docker volume and survives container recreation. If you change the API
-key in `.env`, recreate the container to pass the new value:
-
-```powershell
-docker compose up -d --force-recreate ai
-```
+a named Docker volume and survives container recreation. The LiteLLM task
+unlocks the credentials vault when it starts; changes to the Mistral key take
+effect the next time that task is started.
 
 To back up one user's Vibe conversations outside Docker, you can bind-mount
 `/home/vscode/.vibe` to that user's folder on a synced drive (for example,
@@ -136,11 +124,12 @@ waits for its engine, then builds and starts the service. You can also run
 **Docker: Start Docker Desktop** on its own. Other tasks include building the
 image, listing containers, following logs, opening a container shell,
 launching Vibe, stopping all Vibe sessions (requires typing `KILL` to confirm),
-restarting, stopping, and starting the service. **Docker: Stop and remove
+starting LiteLLM, starting Claude Code, restarting, stopping, and starting the
+service. **Docker: Stop and remove
 container (keep data)** runs `docker compose down`; it preserves the named Vibe
-volume. Each run of **Mistral Vibe: Start assistant** opens a new terminal, and
-up to 10 instances of that task can run concurrently. Switch between their
-terminals in VS Code's Terminal panel.
+volume. Each run of **Mistral Vibe: Start assistant** or **Claude CLI: Start
+assistant** opens a new terminal. Switch between their terminals in VS Code's
+Terminal panel.
 
 Mistral Vibe is the interactive coding assistant CLI, similar in purpose to
 Claude Code. Start it in the project from the container:
@@ -149,43 +138,112 @@ Claude Code. Start it in the project from the container:
 docker compose exec ai vibe
 ```
 
-The Compose service passes `MISTRAL_API_KEY` from `.env` to Vibe. The Vibe data
-volume is local to Docker and is not committed to Git.
+Vibe keeps its own sign-in state in the local Docker volume. Its authentication
+is independent of the encrypted vault used by the LiteLLM task.
 
 The container also includes `eza`, `fzf`, and Starship. Starship is the default
 prompt in interactive Bash shells; fzf's Bash key bindings are loaded on shell
 startup (for example, `Ctrl+R` for history search and `Ctrl+T` for file
-search). DuckDB is installed with the `encodings`, `excel`, `httpfs`, and
-`quack` core extensions.
+search). DuckDB 2.0.1 is installed with the `encodings`, `excel`, `httpfs`,
+`quack`, `sqlite`, and `ducklake` core extensions.
 
-LiteLLM is installed as a `uv` development dependency, so `uv sync` makes its
-`litellm` command available in the project environment. LiteLLM provides an API
-proxy rather than an interactive Mistral chat CLI. To start a proxy for a
-Mistral model from Compose:
+#### Encrypted credential vault and LiteLLM
 
-```sh
-docker compose exec ai uv sync
-docker compose exec ai uv run litellm --host 0.0.0.0 --model mistral/mistral-large-latest
+LiteLLM's proxy extra is installed as a `uv` development dependency. The
+**LiteLLM: Start server** task prompts for the vault passphrase without
+echoing it, reads the Mistral key from `credentials.duckdb`, and does not
+write a plaintext credential file. The database is encrypted by DuckDB; keep
+its passphrase private and maintain a secure backup.
+
+Create and populate the vault once from a Bash shell in the container. Start
+one with `docker compose exec ai bash`, then run these commands from
+`/workspace`. The Mistral API key is entered invisibly:
+
+```bash
+read -r -s -p "New vault passphrase: " CREDENTIALS_DB_PASSWORD
+printf '\n'
+export CREDENTIALS_DB_PASSWORD
+
+duckdb -c "
+ATTACH 'credentials.duckdb' AS vault
+    (ENCRYPTION_KEY getenv('CREDENTIALS_DB_PASSWORD'));
+CREATE TABLE vault.credentials (
+    service VARCHAR NOT NULL,
+    name VARCHAR NOT NULL,
+    secret_value VARCHAR NOT NULL,
+    PRIMARY KEY (service, name)
+);
+"
+
+read -r -s -p "Mistral API key: " MISTRAL_API_KEY
+printf '\n'
+export MISTRAL_API_KEY
+
+duckdb -c "
+ATTACH 'credentials.duckdb' AS vault
+    (ENCRYPTION_KEY getenv('CREDENTIALS_DB_PASSWORD'));
+INSERT INTO vault.credentials VALUES
+    ('mistral', 'api_key', getenv('MISTRAL_API_KEY'));
+"
+
+unset CREDENTIALS_DB_PASSWORD MISTRAL_API_KEY
 ```
 
-The proxy is available on localhost port 4000 while it is running.
+This is a one-time initialization; it creates `credentials.duckdb` in the
+workspace.
+
+Run **LiteLLM: Start server** first and leave its terminal running. Then run
+**Claude CLI: Start assistant** in another terminal. Choose
+`mistral-large-latest` (default) or **GLM 5.3 Flash (Mistral Hosted)** in the
+task prompt. LiteLLM exposes the proxy
+on localhost port 4000 while it is running. Proxy authentication is disabled
+with LiteLLM's `dangerously_permit_weak_or_unset_master_key` development
+setting; the Compose port is bound to `127.0.0.1`. Claude Code receives a
+non-secret placeholder bearer token because it expects a gateway credential;
+LiteLLM ignores it when proxy authentication is disabled. Do not expose this
+unauthenticated proxy beyond localhost.
+
+The LiteLLM model IDs are `mistral/mistral-large-latest` and
+`mistral/zai-glm-5-3-flash`. Claude Code is the client here; Mistral hosts
+and serves the selected model.
+
+To test the proxy-to-Mistral connection, run this from a second shell in the
+container while LiteLLM is running:
+
+```bash
+curl --fail-with-body --silent --show-error \
+  http://127.0.0.1:4000/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"mistral-large-latest","messages":[{"role":"user","content":"Reply with OK only."}],"max_tokens":64}'
+```
+
+This sends a real Mistral request and may incur PAYG charges. A `401` with
+`Invalid API Key` means Mistral rejected the credential in the vault; replace
+that credential and restart LiteLLM. Repeated failed requests may then produce
+a `429` while LiteLLM cools down the failed deployment. To test GLM specifically,
+use `zai-glm-5-3-flash` as the request's `model`.
 
 ### Local Windows folders
 
 The local-only `docker-compose.override.yml` mounts these Windows folders into
 the container:
 
-| Windows folder | Container path | Access |
+| Local host folder (set in the ignored override) | Container path | Access |
 | --- | --- | --- |
-| `C:\Users\ericb\OneDrive - EED-Solutions by Eric Brahmann\Dokumente\ai\read` | `/data/read` | Read-only |
-| `C:\dev` | `/host/dev` | Read/write |
-| `C:\dev\github\EED85\privat\vibe-skills` | `/home/vscode/.agents/skills` | Read-only |
-| `C:\Users\ericb\OneDrive - EED-Solutions by Eric Brahmann\Dokumente\ai\write` | `/data/write` | Read/write |
+| `<OneDrive root>/ai/read` | `/data/read` | Read-only |
+| `<workspace parent>` | `/host/github` | Read/write |
+| `<private skills folder>` | `/home/vscode/.agents/skills` | Read-only |
+| `<private skills folder>` | `/home/vscode/.claude/skills` | Read-only |
+| `<OneDrive root>/ai/write` | `/data/write` | Read/write |
 
-Vibe automatically discovers skills under `/home/vscode/.agents/skills`, so
-skills added to the local `privat\vibe-skills` folder are available in the
-container without editing Vibe's persistent configuration. Run `/reload` in
-an existing Vibe session to discover newly added or changed skills.
+Vibe automatically discovers skills under `/home/vscode/.agents/skills`.
+Claude Code discovers personal skills under `/home/vscode/.claude/skills`;
+they must use Claude-compatible `SKILL.md` files and can be listed with
+`/skills` or invoked by name, such as `/skill-name`. Both mounts point to the
+same local skills folder. Run `/reload` in an existing Vibe session to discover
+new or changed skills; restart Claude Code after changing a skill.
+These host-path placeholders intentionally omit personal machine paths; set
+the actual paths only in your local, untracked `docker-compose.override.yml`.
 
 Inside the local container, these container paths are also available through
 environment variables:
