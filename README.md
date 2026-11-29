@@ -79,9 +79,10 @@ docker compose start ai       # start a stopped container again
 ```
 
 `docker compose up -d ai` also starts (or creates) the service. To remove the
-container and network while keeping Vibe's named data volume, use
-`docker compose down`. **Do not use `docker compose down -v`** unless you intend
-to delete that volume and Vibe's saved local state.
+containers and network while keeping the named Vibe and Open WebUI data
+volumes, use `docker compose down`. **Do not use `docker compose down -v`**
+unless you intend to delete those volumes and their saved local state. With
+the local override, Open WebUI data is in the OneDrive bind mount instead.
 
 In VS Code, choose **Reopen in Container** to use the same Compose service. The
 project files are mounted at `/workspace`; Vibe's `~/.vibe` data is stored in
@@ -124,12 +125,12 @@ waits for its engine, then builds and starts the service. You can also run
 **Docker: Start Docker Desktop** on its own. Other tasks include building the
 image, listing containers, following logs, opening a container shell,
 launching Vibe, stopping all Vibe sessions (requires typing `KILL` to confirm),
-starting LiteLLM, starting Claude Code, restarting, stopping, and starting the
-service. **Docker: Stop and remove
+starting LiteLLM, starting Claude Code, starting/stopping Open WebUI, restarting,
+stopping, and starting the service. **Docker: Stop and remove
 container (keep data)** runs `docker compose down`; it preserves the named Vibe
-volume. Each run of **Mistral Vibe: Start assistant** or **Claude CLI: Start
-assistant** opens a new terminal. Switch between their terminals in VS Code's
-Terminal panel.
+and Open WebUI volumes. Each run of **Mistral Vibe: Start assistant** or
+**Claude CLI: Start assistant** opens a new terminal. Switch between their
+terminals in VS Code's Terminal panel.
 
 Mistral Vibe is the interactive coding assistant CLI, similar in purpose to
 Claude Code. Start it in the project from the container:
@@ -223,6 +224,63 @@ that credential and restart LiteLLM. Repeated failed requests may then produce
 a `429` while LiteLLM cools down the failed deployment. To test GLM specifically,
 use `zai-glm-5-3-flash` as the request's `model`.
 
+#### Open WebUI
+
+Open WebUI connects directly to Mistral's OpenAI-compatible API; it does not
+depend on the LiteLLM server. It uses the pinned slim image because inference
+runs remotely at Mistral, not in this container. The **Open WebUI: Start** VS
+Code task builds and starts its separate container, prompts for the vault
+passphrase without echoing it, and reads the existing `mistral/api_key`
+credential shared with LiteLLM.
+The key is passed to the running Open WebUI process only. It is not stored in
+Compose configuration or Open WebUI's persistent settings. Open WebUI is
+available at <http://localhost:3000> and is bound to this computer's loopback
+interface only. CORS is limited to the localhost origins. Its Compose network
+is separate from the `ai` service; the only model-provider traffic is outbound
+HTTPS to Mistral.
+
+`ENABLE_PERSISTENT_CONFIG=False` is required so the vault-fed API key remains
+environment-only. As a trade-off, changes to Admin settings that Open WebUI
+classifies as persistent configuration will revert on restart; accounts, chats,
+and imported workspace skills remain stored in the data directory.
+
+No additional key or vault entry is needed: Open WebUI reads the existing
+`mistral/api_key` row but sends requests directly to Mistral, not through
+LiteLLM. Both apps therefore share the key's usage limits and revocation; using
+a separate Mistral key would allow independent rotation and usage tracking.
+
+**Open WebUI: Start** creates the container in the background, then runs the
+vault-unlock prompt and WebUI server through an interactive container session.
+Keep that task terminal open while using Open WebUI at <http://localhost:3000>.
+Create the first Open WebUI account in the browser; it is separate from
+Vibe/Claude authentication. Use **Open WebUI: Stop** to stop the service
+container. Ctrl+C stops the foreground server; run the Stop task afterwards
+before starting a new session.
+
+To copy the existing Vibe/Claude skills into Open WebUI, sign in, open
+**Workspace > Skills**, open the menu beside **Create**, and choose **Import
+folder**. Select the local skills directory and review the import preview.
+Open WebUI stores its own copy, so re-import and replace skills after changing
+the source folder. These imported skills provide instructions and supporting
+files; they do not automatically execute scripts or stay live-synced with the
+Vibe/Claude folder.
+
+Open WebUI's data directory, including its chat database and uploaded files,
+is bound to the local OneDrive folder configured in
+`docker-compose.override.yml`, separate from Vibe and Claude histories. Keep
+this to one running Open WebUI instance. OneDrive file synchronization is not
+a transactional backup for a live SQLite database; stop Open WebUI before
+manually copying or restoring its data, and check OneDrive for sync conflicts.
+
+Mistral can stream `thinking` and `text` as structured objects inside
+`delta.content`, while Open WebUI expects that field to be a string. This makes
+the objects appear as raw text in the chat; it is not debug mode. To display
+reasoning in Open WebUI's normal reasoning panel, create a Filter in the
+Open WebUI Admin Panel > Functions and paste the contents of
+`.devcontainer/open_webui_mistral_thinking_filter.py`. Activate the filter and
+make it global. Keep streamed responses enabled. The filter only changes the
+recognized Mistral block shape and leaves other responses alone.
+
 ### Local Windows folders
 
 The local-only `docker-compose.override.yml` mounts these Windows folders into
@@ -234,6 +292,8 @@ the container:
 | `<workspace parent>` | `/host/github` | Read/write |
 | `<private skills folder>` | `/home/vscode/.agents/skills` | Read-only |
 | `<private skills folder>` | `/home/vscode/.claude/skills` | Read-only |
+| `<workspace>/credentials.duckdb` | `/run/credentials/credentials.duckdb` | Read-only |
+| `<OneDrive root>/ai/open-webui` | `/app/backend/data` | Read/write |
 | `<OneDrive root>/ai/write` | `/data/write` | Read/write |
 
 Vibe automatically discovers skills under `/home/vscode/.agents/skills`.
