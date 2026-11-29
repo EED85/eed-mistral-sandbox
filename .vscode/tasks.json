@@ -13,6 +13,8 @@
       "description": "Choose the Mistral-hosted model for this Claude session",
       "options": [
         "mistral-large-latest",
+        "mistral-small-latest",
+        "codestral-latest",
         "GLM 5.3 Flash (Mistral Hosted)"
       ],
       "default": "mistral-large-latest"

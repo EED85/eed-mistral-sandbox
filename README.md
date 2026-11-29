@@ -142,6 +142,12 @@ docker compose exec ai vibe
 Vibe keeps its own sign-in state in the local Docker volume. Its authentication
 is independent of the encrypted vault used by the LiteLLM task.
 
+The project-level `.vibe/config.toml` adds Codestral, Mistral Large, Mistral
+Small, and GLM 5.3 Flash (Mistral Hosted) as selectable model presets. It uses
+Vibe's existing Mistral sign-in; no API key is stored in this file. Restart
+Vibe from the workspace to load the presets. The project must be trusted for
+Vibe to load project-level configuration.
+
 The container also includes `eza`, `fzf`, and Starship. Starship is the default
 prompt in interactive Bash shells; fzf's Bash key bindings are loaded on shell
 startup (for example, `Ctrl+R` for history search and `Ctrl+T` for file
@@ -195,16 +201,17 @@ workspace.
 
 Run **LiteLLM: Start server** first and leave its terminal running. Then run
 **Claude CLI: Start assistant** in another terminal. Choose
-`mistral-large-latest` (default) or **GLM 5.3 Flash (Mistral Hosted)** in the
-task prompt. LiteLLM exposes the proxy
-on localhost port 4000 while it is running. Proxy authentication is disabled
+`mistral-large-latest` (default), `mistral-small-latest`, `codestral-latest`,
+or **GLM 5.3 Flash (Mistral Hosted)** in the task prompt. LiteLLM exposes the
+proxy on localhost port 4000 while it is running. Proxy authentication is disabled
 with LiteLLM's `dangerously_permit_weak_or_unset_master_key` development
 setting; the Compose port is bound to `127.0.0.1`. Claude Code receives a
 non-secret placeholder bearer token because it expects a gateway credential;
 LiteLLM ignores it when proxy authentication is disabled. Do not expose this
 unauthenticated proxy beyond localhost.
 
-The LiteLLM model IDs are `mistral/mistral-large-latest` and
+The LiteLLM model IDs are `mistral/mistral-large-latest`,
+`mistral/mistral-small-latest`, `mistral/codestral-latest`, and
 `mistral/zai-glm-5-3-flash`. Claude Code is the client here; Mistral hosts
 and serves the selected model.
 
@@ -221,15 +228,18 @@ curl --fail-with-body --silent --show-error \
 This sends a real Mistral request and may incur PAYG charges. A `401` with
 `Invalid API Key` means Mistral rejected the credential in the vault; replace
 that credential and restart LiteLLM. Repeated failed requests may then produce
-a `429` while LiteLLM cools down the failed deployment. To test GLM specifically,
-use `zai-glm-5-3-flash` as the request's `model`.
+a `429` while LiteLLM cools down the failed deployment. To test a different
+model, replace the request's `model` with `mistral-small-latest`,
+`codestral-latest`, or `zai-glm-5-3-flash`.
 
 #### Open WebUI
 
 Open WebUI connects directly to Mistral's OpenAI-compatible API; it does not
 depend on the LiteLLM server. It uses the pinned slim image because inference
-runs remotely at Mistral, not in this container. The **Open WebUI: Start** VS
-Code task builds and starts its separate container, prompts for the vault
+runs remotely at Mistral, not in this container. `mistral-small-latest` is the
+default model for new chats; other available models remain selectable in the
+model menu. The **Open WebUI: Start** VS Code task builds and starts its
+separate container, prompts for the vault
 passphrase without echoing it, and reads the existing `mistral/api_key`
 credential shared with LiteLLM.
 The key is passed to the running Open WebUI process only. It is not stored in

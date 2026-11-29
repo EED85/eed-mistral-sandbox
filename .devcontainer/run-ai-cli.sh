@@ -5,7 +5,7 @@ readonly credentials_db=/workspace/credentials.duckdb
 readonly litellm_config=/workspace/.devcontainer/litellm-config.yaml
 
 if [[ $# -lt 1 ]]; then
-    echo "Usage: $0 litellm | claude [mistral-large-latest|GLM 5.3 Flash (Mistral Hosted)]" >&2
+    echo "Usage: $0 litellm | claude [mistral-large-latest|mistral-small-latest|codestral-latest|GLM 5.3 Flash (Mistral Hosted)]" >&2
     exit 2
 fi
 
@@ -54,7 +54,7 @@ case "$1" in
     claude)
         model="${2:-mistral-large-latest}"
         case "$model" in
-            mistral-large-latest) ;;
+            mistral-large-latest|mistral-small-latest|codestral-latest) ;;
             "GLM 5.3 Flash (Mistral Hosted)"|zai-glm-5-3-flash)
                 model=zai-glm-5-3-flash
                 ;;
@@ -71,7 +71,7 @@ case "$1" in
         ;;
     *)
         echo "Unknown command: $1" >&2
-        echo "Usage: $0 litellm | claude [mistral-large-latest|GLM 5.3 Flash (Mistral Hosted)]" >&2
+        echo "Usage: $0 litellm | claude [mistral-large-latest|mistral-small-latest|codestral-latest|GLM 5.3 Flash (Mistral Hosted)]" >&2
         exit 2
         ;;
 esac

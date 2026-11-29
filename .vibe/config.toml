@@ -1,0 +1,20 @@
+[models.codestral-latest]
+name = "codestral-latest"
+provider = "mistral"
+alias = "codestral-latest"
+
+[models.mistral-large-latest]
+name = "mistral-large-latest"
+provider = "mistral"
+alias = "mistral-large-latest"
+
+[models.glm-5-3-flash-mistral]
+name = "zai-glm-5-3-flash"
+provider = "mistral"
+alias = "glm-5-3-flash-mistral"
+display_name = "GLM 5.3 Flash (Mistral Hosted)"
+
+[models.mistral-small-latest]
+name = "mistral-small-latest"
+provider = "mistral"
+alias = "mistral-small-latest"

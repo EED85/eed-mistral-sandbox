@@ -35,6 +35,7 @@ services:
       - open-webui-network
     environment:
       CORS_ALLOW_ORIGIN: "http://localhost:3000;http://127.0.0.1:3000"
+      DEFAULT_MODELS: mistral-small-latest
       ENABLE_PERSISTENT_CONFIG: "False"
       OPENAI_API_BASE_URLS: https://api.mistral.ai/v1
       WEBUI_SECRET_KEY_FILE: /app/backend/data/.webui_secret_key
