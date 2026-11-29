@@ -19,6 +19,9 @@ RUN set -eux; \
         procps \
         ripgrep \
         tar \
+        tesseract-ocr \
+        tesseract-ocr-deu \
+        tesseract-ocr-eng \
         unzip; \
     mkdir -p /usr/share/keyrings; \
     curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | \
@@ -36,6 +39,18 @@ RUN set -eux; \
         /usr/local/share/fzf/key-bindings.bash; \
     rm -rf /tmp/fzf-package /tmp/fzf_*.deb; \
     rm -rf /var/lib/apt/lists/*
+
+COPY pyproject.toml uv.lock /opt/input-processing/
+RUN uv sync \
+    --project /opt/input-processing \
+    --frozen \
+    --only-group input-processing \
+    --no-install-project \
+    --no-install-workspace
+
+COPY .devcontainer/read-input.sh /usr/local/bin/read-input
+RUN sed -i 's/\r$//' /usr/local/bin/read-input && \
+    chmod 0755 /usr/local/bin/read-input
 
 RUN set -eux; \
     case "${TARGETARCH}" in \

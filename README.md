@@ -281,10 +281,53 @@ Open WebUI Admin Panel > Functions and paste the contents of
 make it global. Keep streamed responses enabled. The filter only changes the
 recognized Mistral block shape and leaves other responses alone.
 
+#### Reading files from `/data/read`
+
+The local override mounts the existing input folder into Open WebUI at
+`/data/read` as read-only. To let chats list and process files, create a Tool
+under **Workspace > Tools** and paste
+`.devcontainer/open_webui_input_tools.py`. The tool is restricted to that
+folder and supports listing, UTF-8 text files, PDF text extraction, and German
+or English image OCR. Pass paths relative to `/data/read`. PDF extraction reads
+embedded text; scanned-only PDFs are not OCR-processed yet. PDF and image file
+sizes and output are capped. After importing, grant read access to the Open
+WebUI accounts or groups that should use it. Keep permission to create or edit
+Tools limited to trusted admins; Workspace Tools execute Python inside the
+Open WebUI server.
+
+Image OCR runs locally with Tesseract. The image-reading tool also sends a
+resized copy to Mistral Small for visual understanding, so image contents leave
+the computer and may incur PAYG usage. Users can ask a question about the
+image; the tool returns the answer together with local OCR text. Do not use
+this option for images you do not want sent to Mistral. These tools are
+available to all Open WebUI users granted access, and all users share the same
+read-only `/data/read` files.
+
+#### Reading files from Vibe and Claude
+
+The standard `ai` image includes local German and English Tesseract OCR, plus
+Python dependencies for image OCR and PDF text extraction. Rebuild and
+recreate it with `docker compose up -d --build ai`. Vibe and Claude can then
+run the shared `read-input` command from their terminal tools:
+
+```sh
+read-input list
+read-input text "notes/meeting.md"
+read-input pdf "reports/summary.pdf" --start-page 1 --page-count 10
+read-input image "photos/receipt.jpg"
+```
+
+Paths are relative to the read-only `/data/read` mount. The helper also
+supports `.txt`, `.md`, `.csv`, `.json`, and `.log` text files. Image OCR runs
+locally and does not send files to Mistral or incur API charges. PDF reading
+extracts embedded text only; scanned PDFs are not OCR-processed. Image
+understanding beyond text recognition must be provided separately by the
+selected model and its vision support.
+
 ### Local Windows folders
 
 The local-only `docker-compose.override.yml` mounts these Windows folders into
-the container:
+the relevant containers:
 
 | Local host folder (set in the ignored override) | Container path | Access |
 | --- | --- | --- |

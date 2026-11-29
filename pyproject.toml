@@ -24,6 +24,11 @@ dev = [
     "pytest-cov>=6.2.1",
     "ruff==0.12.3",
 ]
+input-processing = [
+    "pypdf==7.2.0",
+    "Pillow==13.0.0",
+    "pytesseract==0.3.13",
+]
 
 [project.scripts]
 hello_world = "eed_package_template.hello_world:hello_world"
