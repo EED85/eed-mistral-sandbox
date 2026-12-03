@@ -17,12 +17,17 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
-    "litellm>=1.109.1",
+    "litellm[proxy]>=1.109.1",
     "playwright==1.65.2",
     "pre-commit>=4.2.0",
     "pytest>=8.4.1",
     "pytest-cov>=6.2.1",
     "ruff==0.12.3",
+]
+input-processing = [
+    "pypdf==7.2.0",
+    "Pillow==13.0.0",
+    "pytesseract==0.3.13",
 ]
 
 [project.scripts]

@@ -14,7 +14,6 @@ services:
       - "127.0.0.1:4000:4000"
       - "127.0.0.1:6080:6080"
     environment:
-      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
       DATA_READ_DIR: ${DATA_READ_DIR:-}
       HOST_DEV_DIR: ${HOST_DEV_DIR:-}
       DATA_WRITE_DIR: ${DATA_WRITE_DIR:-}
@@ -22,5 +21,31 @@ services:
       - .:/workspace
       - vibe-home:/home/vscode/.vibe
 
+  open-webui:
+    build:
+      context: .
+      dockerfile: .devcontainer/open-webui.Dockerfile
+    image: eed-mistral-sandbox-open-webui:v0.13.5
+    # Keep a stable container so the start task can attach an interactive exec.
+    command: ["sleep", "infinity"]
+    restart: "no"
+    ports:
+      - "127.0.0.1:3000:8080"
+    networks:
+      - open-webui-network
+    environment:
+      CORS_ALLOW_ORIGIN: "http://localhost:3000;http://127.0.0.1:3000"
+      DEFAULT_MODELS: mistral-small-latest
+      ENABLE_PERSISTENT_CONFIG: "False"
+      OPENAI_API_BASE_URLS: https://api.mistral.ai/v1
+      WEBUI_SECRET_KEY_FILE: /app/backend/data/.webui_secret_key
+    volumes:
+      - open-webui-data:/app/backend/data
+
 volumes:
   vibe-home:
+  open-webui-data:
+
+networks:
+  open-webui-network:
+    driver: bridge

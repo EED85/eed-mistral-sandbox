@@ -19,6 +19,9 @@ RUN set -eux; \
         procps \
         ripgrep \
         tar \
+        tesseract-ocr \
+        tesseract-ocr-deu \
+        tesseract-ocr-eng \
         unzip; \
     mkdir -p /usr/share/keyrings; \
     curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | \
@@ -37,6 +40,18 @@ RUN set -eux; \
     rm -rf /tmp/fzf-package /tmp/fzf_*.deb; \
     rm -rf /var/lib/apt/lists/*
 
+COPY pyproject.toml uv.lock /opt/input-processing/
+RUN uv sync \
+    --project /opt/input-processing \
+    --frozen \
+    --only-group input-processing \
+    --no-install-project \
+    --no-install-workspace
+
+COPY .devcontainer/read-input.sh /usr/local/bin/read-input
+RUN sed -i 's/\r$//' /usr/local/bin/read-input && \
+    chmod 0755 /usr/local/bin/read-input
+
 RUN set -eux; \
     case "${TARGETARCH}" in \
         amd64) eza_arch=x86_64; eza_sha256=35c70c5c43c29108075e58b893234c67ef585f0b53a7eaf8e9e7d4eec9f339b4 ;; \
@@ -50,10 +65,12 @@ RUN set -eux; \
     rm /tmp/eza.tar.gz; \
     curl -fsSL https://starship.rs/install.sh | sh -s -- --yes --bin-dir /usr/local/bin
 
-RUN curl -sL https://install.duckdb.org | sh && \
-    mkdir -p /usr/local/bin && \
-    cp /root/.duckdb/cli/latest/duckdb /usr/local/bin/duckdb && \
-    chmod +x /usr/local/bin/duckdb
+RUN set -eux; \
+    curl -fsSL https://install.duckdb.org -o /tmp/install-duckdb.sh; \
+    DUCKDB_VERSION=2.0.1 sh /tmp/install-duckdb.sh; \
+    install -m 0755 /root/.duckdb/cli/2.0.1/duckdb /usr/local/bin/duckdb; \
+    rm /tmp/install-duckdb.sh; \
+    duckdb --version
 
 # Playwright-Browser ins Image backen; das Python-Package selbst kommt
 # aus der Projekt-Umgebung (pyproject dev-group, gleiche Version pinnen).
@@ -110,5 +127,10 @@ RUN useradd -m vscode && \
 ENV UV_TOOL_BIN_DIR=/home/vscode/.local/bin
 ENV PATH="/home/vscode/.local/bin:${PATH}"
 USER vscode
+RUN set -eux; \
+    curl -fsSL https://claude.ai/install.sh -o /tmp/install-claude.sh; \
+    bash /tmp/install-claude.sh; \
+    rm /tmp/install-claude.sh; \
+    claude --version
 RUN duckdb -c "INSTALL encodings; INSTALL excel; INSTALL httpfs; INSTALL quack; INSTALL sqlite; INSTALL ducklake" && \
     uv tool install mistral-vibe
